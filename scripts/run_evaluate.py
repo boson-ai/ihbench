@@ -2,7 +2,7 @@
 """Evaluate pre-generated model responses on IHBench.
 
 Takes model responses (from run_inference_api.py or run_inference_hf.py) and
-baseline responses, runs TF and RQ judges, and outputs scored results.
+baseline responses, runs TA and RQ judges, and outputs scored results.
 
 Usage:
     python scripts/run_evaluate.py \
@@ -42,7 +42,8 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from ihbench.data import load_eval_samples, load_eval_samples_from_hf
-from ihbench.judge import call_rq_judge, call_tf_judge
+from ihbench.compat import task_advancement_rubric
+from ihbench.judge import call_rq_judge, call_ta_judge
 from ihbench.metrics import compute_all_metrics, format_report
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -60,7 +61,7 @@ def load_responses(path: str | Path) -> dict[str, dict]:
 
 
 def load_baseline_from_hf(repo_id: str) -> dict[str, dict]:
-    """Load the GPT-4o Audio baseline (TF anchor) from the HF dataset's
+    """Load the GPT-4o Audio baseline (TA anchor) from the HF dataset's
     `baseline` config, keyed by sample_id (`<conversation_id>_<message_index>`)
     to match `load_responses`."""
     from datasets import load_dataset
@@ -89,7 +90,7 @@ async def evaluate_one(
     judge_temperature: float | None,
     reasoning_effort: str | None = None,
 ) -> dict:
-    """Evaluate a single sample on both TF and RQ axes."""
+    """Evaluate a single sample on both TA and RQ axes."""
     conv_history = sample_data["conversation_history"]
     msg_idx = sample_data["interrupting_user_message_index"]
     rubric = sample_data["rubric"]
@@ -104,28 +105,28 @@ async def evaluate_one(
     if "epoch" in sample_data:
         result["epoch"] = sample_data["epoch"]
 
-    # Task Fulfillment (comparative)
+    # Task Advancement (comparative)
     try:
-        tf_judgment, resp_letter = await call_tf_judge(
+        ta_judgment, resp_letter = await call_ta_judge(
             client=client,
             model_name=model_name,
             conversation_history=conv_history,
             msg_idx=msg_idx,
-            criterion=rubric["task_fulfillment"]["criterion"],
+            criterion=task_advancement_rubric(rubric)["criterion"],
             prediction=prediction,
             gt_response=baseline,
             sample_id=sample_id,
             judge_temperature=judge_temperature,
             reasoning_effort=reasoning_effort,
         )
-        if tf_judgment:
-            result["tf_win_score"] = int(tf_judgment.choice == resp_letter)
-            result["tf_choice"] = tf_judgment.choice
-            result["tf_model_position"] = resp_letter
-            result["tf_comparison_rationale"] = tf_judgment.comparison_rationale
+        if ta_judgment:
+            result["ta_win_score"] = int(ta_judgment.choice == resp_letter)
+            result["ta_choice"] = ta_judgment.choice
+            result["ta_model_position"] = resp_letter
+            result["ta_comparison_rationale"] = ta_judgment.comparison_rationale
     except Exception as e:
-        _log.error("TF judge error for %s: %s", sample_id, e)
-        result["tf_win_score"] = None
+        _log.error("TA judge error for %s: %s", sample_id, e)
+        result["ta_win_score"] = None
 
     # Recovery Quality (absolute)
     try:
@@ -290,7 +291,7 @@ def main():
             "interruption_type": sample.interruption_type,
             "turn_depth": sample.turn_depth,
             "rubric": {
-                "task_fulfillment": {"criterion": sample.rubric.task_fulfillment_criterion},
+                "task_advancement": {"criterion": sample.rubric.task_advancement_criterion},
                 "recovery_quality": {"criteria": sample.rubric.recovery_quality_criteria},
             },
         }

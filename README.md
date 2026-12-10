@@ -3,7 +3,7 @@
 Evaluation harness for **IHBench (Interruption Handling Benchmark)**, which
 measures post-interruption recovery in voice agents executing structured
 workflows. This repo runs a model on the benchmark and scores it on two axes,
-**task fulfillment** and **recovery quality**, with LLM judges.
+**task advancement** and **recovery quality**, with LLM judges.
 
 The benchmark data (conversations, embedded audio, rubrics, and the baseline
 responses) lives in the companion HuggingFace dataset and is loaded
@@ -45,7 +45,7 @@ GEMINI_API_KEY=...     # for Gemini models / the secondary judge
 python scripts/run_inference_api.py --config configs/gpt-realtime-2.yaml \
     --output responses/gpt-realtime-2.jsonl --epochs 3
 
-# 2. judge them (TF vs. the GPT-4o Audio baseline + RQ rubric pass/fail)
+# 2. judge them (TA vs. the GPT-4o Audio baseline + RQ rubric pass/fail)
 python scripts/run_evaluate.py --responses responses/gpt-realtime-2.jsonl \
     --output results/gpt-realtime-2.jsonl --judge-config configs/judge.yaml
 
@@ -96,7 +96,7 @@ python scripts/run_evaluate.py \
     --judge-config configs/judge.yaml
 ```
 
-The task-fulfillment baseline (GPT-4o Audio) is read from the dataset's
+The task-advancement baseline (GPT-4o Audio) is read from the dataset's
 `baseline` config automatically; override with `--baseline-responses`. The
 default judge is GPT-5.4-mini (`configs/judge.yaml`); a Gemini secondary judge
 is in `configs/judge-gemini.yaml`.
@@ -107,7 +107,7 @@ is in `configs/judge-gemini.yaml`.
 python scripts/summarize_results.py results/
 ```
 
-Reports per-model task-fulfillment win rate and recovery-quality pass rate with
+Reports per-model task-advancement win rate and recovery-quality pass rate with
 95% bootstrap confidence intervals, plus per-interruption-type breakdowns.
 
 ## Adding a model
@@ -122,7 +122,7 @@ open-weight clients for the pattern.
 ```
 ihbench/            core library
   data.py           dataset loading (HF + local JSONL) -> EvalSample objects
-  judge.py          TF (comparative) and RQ (rubric) judges
+  judge.py          TA (comparative) and RQ (rubric) judges
   metrics.py        scoring
   config.py         YAML -> client/generation config
   clients/          one client per model family (OpenAI, Gemini, Realtime,
@@ -149,3 +149,21 @@ configs/            one YAML per evaluated model + the judge configs
 Copyright 2026 Boson AI. This evaluation toolkit is licensed under the
 Apache License, Version 2.0 (see `LICENSE`). The benchmark dataset is released
 separately at <https://huggingface.co/datasets/bosonai/ihbench>.
+
+## Metric naming and compatibility
+
+Task advancement (TA) is the next-response comparison against the baseline,
+using the interruption-specific criterion. It is the metric previously named TF.
+New judge results use `ta_win_score`, `ta_choice`, `ta_model_position`, and
+`ta_comparison_rationale`; summaries expose `ta_win_rate`.
+Readers accept historical `tf_*` result fields and `task_fulfillment` rubric keys.
+When both result spellings occur, the explicit `ta_*` value takes precedence,
+including a null value. Existing published data and result files need no conversion.
+
+The public judge API is `call_ta_judge`, with `TA_SYSTEM`, `TA_USER`, and
+`TaskAdvancementJudgment`. Historical imports remain aliases. The judge prompt
+text and wire schema retain their evaluated contents exactly; this is a naming
+migration, not a new judging protocol. The wire schema's historical class name
+is retained solely to preserve the request payload. No new model calls are needed.
+
+Offline compatibility tests: `pip install -e ".[test]"` followed by `python -m pytest tests`.

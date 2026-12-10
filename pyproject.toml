@@ -17,6 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+test = ["pytest>=7"]
 gemini = ["google-genai>=1.0"]
 hf = ["transformers>=4.40", "accelerate>=0.30", "torch>=2.0"]
 realtime = ["scipy>=1.10", "websockets>=12.0"]

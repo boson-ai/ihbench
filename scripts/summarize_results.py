@@ -30,6 +30,12 @@ N_BOOT = 1000
 SEED = 0
 
 
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from ihbench.compat import canonical_result
+
+
 def load_results(path):
     results = []
     with open(path) as f:
@@ -107,36 +113,37 @@ def _bootstrap_ci(rows, value_fn, n_boot=N_BOOT, seed=SEED):
 # ---------------------------------------------------------------------------
 
 def compute_metrics_with_ci(results, ci_method="bootstrap"):
+    results = [canonical_result(r) for r in results]
     n_total = len(results)
     n_epochs = len({r.get("epoch", 0) for r in results})
 
     if ci_method == "bootstrap":
-        tf = _bootstrap_ci(results, lambda r: r.get("tf_win_score"))
+        ta = _bootstrap_ci(results, lambda r: r.get("ta_win_score"))
         rq = _bootstrap_ci(results, lambda r: int(r["rq_pass"]) if r.get("rq_pass") is not None else None)
         avg = _bootstrap_ci(results, lambda r: r.get("rq_score"))
     else:  # epoch_t
         by_epoch = defaultdict(list)
         for r in results:
             by_epoch[r.get("epoch", 0)].append(r)
-        tf_pe, rq_pe, avg_pe = [], [], []
+        ta_pe, rq_pe, avg_pe = [], [], []
         for ep_rows in by_epoch.values():
-            tf_vals = [r["tf_win_score"] for r in ep_rows if r.get("tf_win_score") is not None]
+            ta_vals = [r["ta_win_score"] for r in ep_rows if r.get("ta_win_score") is not None]
             rq_vals = [int(r["rq_pass"]) for r in ep_rows if r.get("rq_pass") is not None]
             avg_vals = [r["rq_score"] for r in ep_rows if r.get("rq_score") is not None]
-            if tf_vals:
-                tf_pe.append(sum(tf_vals) / len(tf_vals))
+            if ta_vals:
+                ta_pe.append(sum(ta_vals) / len(ta_vals))
             if rq_vals:
                 rq_pe.append(sum(rq_vals) / len(rq_vals))
             if avg_vals:
                 avg_pe.append(sum(avg_vals) / len(avg_vals))
-        tf = _epoch_t_ci(tf_pe)
+        ta = _epoch_t_ci(ta_pe)
         rq = _epoch_t_ci(rq_pe)
         avg = _epoch_t_ci(avg_pe)
 
     return {
         "n": n_total,
         "epochs": n_epochs,
-        "tf": tf,
+        "ta": ta,
         "rq": rq,
         "avg": avg,
     }
@@ -186,7 +193,7 @@ TYPES = ["normal", "impatient", "correction", "topic_switch", "filler", "pushbac
 
 def print_table(label, directory, ci_method, min_results=50):
     print("=== %s ===" % label)
-    print("%-35s %5s %3s  %-21s %-21s %-21s" % ("Model", "N", "Ep", "TF Win Rate", "RQ Pass Rate", "RQ Avg"))
+    print("%-35s %5s %3s  %-21s %-21s %-21s" % ("Model", "N", "Ep", "TA Win Rate", "RQ Pass Rate", "RQ Avg"))
     print("-" * 115)
     for f in sorted(os.listdir(directory)):
         if not f.endswith(".jsonl"):
@@ -200,7 +207,7 @@ def print_table(label, directory, ci_method, min_results=50):
         m = compute_metrics_with_ci(results, ci_method)
         print("%-35s %5d  %d  %-21s %-21s %-21s" % (
             name, m["n"], m["epochs"],
-            fmt_ci(m["tf"]), fmt_ci(m["rq"]), fmt_ci(m["avg"]),
+            fmt_ci(m["ta"]), fmt_ci(m["rq"]), fmt_ci(m["avg"]),
         ))
     print()
 

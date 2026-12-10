@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .compat import task_advancement_rubric
+
 
 @dataclass
 class Message:
@@ -29,12 +31,33 @@ class Message:
     message_index: int | None = None  # Index in the original conversation (for audio lookup)
 
 
-@dataclass
+@dataclass(init=False)
 class Rubric:
-    """Evaluation rubric for a single interruption point."""
+    """Evaluation rubric with TA naming and a legacy constructor/property alias."""
 
-    task_fulfillment_criterion: str
+    task_advancement_criterion: str
     recovery_quality_criteria: list[str]
+
+    def __init__(self, task_advancement_criterion: str | None = None,
+                 recovery_quality_criteria: list[str] | None = None, *,
+                 task_fulfillment_criterion: str | None = None):
+        if (task_advancement_criterion is not None and task_fulfillment_criterion is not None
+                and task_advancement_criterion != task_fulfillment_criterion):
+            raise ValueError("Conflicting TA and legacy TF criteria")
+        criterion = task_advancement_criterion if task_advancement_criterion is not None else task_fulfillment_criterion
+        if criterion is None or recovery_quality_criteria is None:
+            raise TypeError("Both task_advancement_criterion and recovery_quality_criteria are required")
+        self.task_advancement_criterion = criterion
+        self.recovery_quality_criteria = recovery_quality_criteria
+
+    @property
+    def task_fulfillment_criterion(self) -> str:
+        """Historical spelling retained for callers using the original release."""
+        return self.task_advancement_criterion
+
+    @task_fulfillment_criterion.setter
+    def task_fulfillment_criterion(self, value: str) -> None:
+        self.task_advancement_criterion = value
 
 
 @dataclass
@@ -156,14 +179,13 @@ def expand_to_eval_samples(conversations: list[Conversation]) -> list[EvalSample
                     if rubric_raw is None:
                         continue  # Skip interruptions without rubrics
 
-                    # Rubric may be nested: {"rubric": {"task_fulfillment": ..., "recovery_quality": ...}}
-                    # or flat: {"task_fulfillment": ..., "recovery_quality": ...}
+                    # Accept nested or flat rubrics using either TA or legacy TF keys.
                     inner = rubric_raw.get("rubric", rubric_raw)
-                    tf_raw = inner.get("task_fulfillment", {})
+                    ta_raw = task_advancement_rubric(inner)
                     rq_raw = inner.get("recovery_quality", {})
 
                     rubric = Rubric(
-                        task_fulfillment_criterion=tf_raw.get("criterion", ""),
+                        task_advancement_criterion=ta_raw.get("criterion", ""),
                         recovery_quality_criteria=rq_raw.get("criteria", []),
                     )
 
@@ -269,11 +291,14 @@ def _conversations_from_hf(repo_id, audio_cache, max_turns=20):
                     wav.write_bytes(audio["bytes"])
 
             if itype:
+                ta_key = f"turn_{t}_ta_rubric"
+                legacy_key = f"turn_{t}_tf_rubric"
+                criterion = row[ta_key] if ta_key in row else row.get(legacy_key)
                 rubrics[ui] = {
                     "interrupting_user_message_index": ui,
                     "interruption_type": itype,
                     "rubric": {
-                        "task_fulfillment": {"criterion": row.get(f"turn_{t}_tf_rubric") or ""},
+                        "task_advancement": {"criterion": criterion or ""},
                         "recovery_quality": {"criteria": list(row.get(f"turn_{t}_rq_rubrics") or [])},
                     },
                 }
