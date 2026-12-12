@@ -133,6 +133,8 @@ configs/            one YAML per evaluated model + the judge configs
 
 ## Citation
 
+**Accepted at AAAI 2027.**
+
 ```bibtex
 @misc{ihbench2026,
   title         = {IHBench: Evaluating Post-Interruption Recovery in Voice Agents with Structured Workflows},
