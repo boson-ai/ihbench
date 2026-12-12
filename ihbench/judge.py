@@ -1,4 +1,4 @@
-"""Task Fulfillment and Recovery Quality judges for IHBench.
+"""Task Advancement and Recovery Quality judges for IHBench.
 
 Prompts and judge logic copied from eval-runner:
   eval-runner/custom/inspectai/interruption_handling_benchmark/judge.py
@@ -6,6 +6,7 @@ Prompts and judge logic copied from eval-runner:
 Uses AsyncOpenAI with structured output (Pydantic) and tenacity retry.
 """
 
+# Paper Section 4 and Appendix J: TA/RQ scoring, fixed-history representation, and exact judge prompts.
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +14,8 @@ import logging
 import random
 from collections import defaultdict
 from typing import Literal
+
+from .compat import task_advancement_rubric
 
 from openai import AsyncOpenAI
 from pydantic import BaseModel
@@ -38,6 +41,10 @@ class TaskFulfillmentJudgment(BaseModel):
     choice: Literal["A", "B"]
 
 
+# Canonical public name; alias preserves the evaluated API schema name and title.
+TaskAdvancementJudgment = TaskFulfillmentJudgment
+
+
 class CriterionAssessment(BaseModel):
     criterion: str
     met: bool
@@ -54,7 +61,7 @@ class RecoveryQualityJudgment(BaseModel):
 # Judge prompts
 # ---------------------------------------------------------------------------
 
-TF_SYSTEM = """\
+TA_SYSTEM = """\
 You are a strict judge for spoken dialogue systems. You evaluate how well an assistant \
 fulfills its task after being interrupted mid-utterance.
 
@@ -99,7 +106,7 @@ the evaluation criterion.
 - choice: "A" or "B".\
 """
 
-TF_USER = """\
+TA_USER = """\
 ======= Conversation history =======
 {conversation_history}
 
@@ -219,7 +226,7 @@ def _is_retryable(exc: Exception) -> bool:
     }
 
 
-async def call_tf_judge(
+async def call_ta_judge(
     client: AsyncOpenAI,
     model_name: str,
     conversation_history: list[dict],
@@ -230,8 +237,8 @@ async def call_tf_judge(
     sample_id: str,
     judge_temperature: float | None = None,
     reasoning_effort: str | None = None,
-) -> tuple[TaskFulfillmentJudgment | None, str]:
-    """Run the Task Fulfillment comparative judge.
+) -> tuple[TaskAdvancementJudgment | None, str]:
+    """Run the Task Advancement comparative judge.
 
     Returns (judgment, response_letter) where response_letter is which
     position ("A" or "B") the model's prediction was placed in.
@@ -245,7 +252,7 @@ async def call_tf_judge(
     (a_label, option_a), (_, option_b) = options
     response_letter = "A" if a_label == "RESPONSE" else "B"
 
-    user_prompt = TF_USER.format(
+    user_prompt = TA_USER.format(
         conversation_history=hist_str,
         criterion=criterion,
         option_a=option_a,
@@ -258,17 +265,17 @@ async def call_tf_judge(
         retry=retry_if_exception(_is_retryable),
         reraise=True,
         before_sleep=lambda s: _log.warning(
-            "[TF judge] retry %d/5: %s",
+            "[TA judge] retry %d/5: %s",
             s.attempt_number,
             s.outcome.exception().__class__.__name__,
         ),
     )
-    async def _call() -> TaskFulfillmentJudgment:
+    async def _call() -> TaskAdvancementJudgment:
         kwargs: dict = {
             "model": model_name,
-            "response_format": TaskFulfillmentJudgment,
+            "response_format": TaskAdvancementJudgment,
             "messages": [
-                {"role": "system", "content": TF_SYSTEM},
+                {"role": "system", "content": TA_SYSTEM},
                 {"role": "user", "content": user_prompt},
             ],
         }
@@ -357,10 +364,10 @@ def evaluate_sample(
     """
 
     async def _run():
-        criterion = rubric["task_fulfillment"]["criterion"]
+        criterion = task_advancement_rubric(rubric)["criterion"]
         criteria = rubric["recovery_quality"]["criteria"]
 
-        tf_judgment, resp_letter = await call_tf_judge(
+        ta_judgment, resp_letter = await call_ta_judge(
             client, model_name, conversation_history, msg_idx,
             criterion, prediction, baseline_response, sample_id, judge_temperature,
         )
@@ -375,13 +382,13 @@ def evaluate_sample(
             "turn_depth": turn_depth,
         }
 
-        if tf_judgment:
-            result["tf_win_score"] = int(tf_judgment.choice == resp_letter)
-            result["tf_choice"] = tf_judgment.choice
-            result["tf_model_position"] = resp_letter
-            result["tf_rationale_a"] = tf_judgment.rationale_a
-            result["tf_rationale_b"] = tf_judgment.rationale_b
-            result["tf_comparison_rationale"] = tf_judgment.comparison_rationale
+        if ta_judgment:
+            result["ta_win_score"] = int(ta_judgment.choice == resp_letter)
+            result["ta_choice"] = ta_judgment.choice
+            result["ta_model_position"] = resp_letter
+            result["ta_rationale_a"] = ta_judgment.rationale_a
+            result["ta_rationale_b"] = ta_judgment.rationale_b
+            result["ta_comparison_rationale"] = ta_judgment.comparison_rationale
 
         if rq_judgment:
             n_criteria = len(rq_judgment.assessments)
@@ -395,3 +402,9 @@ def evaluate_sample(
         return result
 
     return asyncio.run(_run())
+
+
+# Backward-compatible imports for existing callers.
+TF_SYSTEM = TA_SYSTEM
+TF_USER = TA_USER
+call_tf_judge = call_ta_judge

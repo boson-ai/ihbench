@@ -1,0 +1,130 @@
+{
+  "source_commit": "46cfbd2",
+  "prompt_sha256": {
+    "TA_SYSTEM": "fd8e4d8f9882ecc7565c47a5c972f3a3862c66eda7a366aaff4baad759582691",
+    "TA_USER": "9965d609a0f4b8c3456cee3e931c1ff7e1aef58db43e26370c275956757c7d6f",
+    "RQ_SYSTEM": "f283c60d2a7241f85a0f0305a4da5ba5f345a8556fa2dd321e076589c291d19f",
+    "RQ_USER": "3e0e54abd60fe6dd3cd28c1c25f6bf23e8a2a43feefa2957245743631dca9441"
+  },
+  "requests": [
+    {
+      "model": "test-model",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a strict judge for spoken dialogue systems. You evaluate how well an assistant fulfills its task after being interrupted mid-utterance.\n\nYou will be given:\n- A conversation history where the assistant was interrupted\n- A single evaluation criterion defining what the assistant should accomplish next\n- Two candidate assistant responses (A and B)\n\nYour job: determine which response better satisfies the evaluation criterion.\n\nTranscript format:\n- If an assistant message ends with <INTERRUPTED />, it was cut off at that exact point. The rest was never delivered.\n- A user message wrapped in <INTERRUPTION>...</INTERRUPTION> is what the user said while interrupting.\n\nJudgment rules:\n- Judge ONLY based on the evaluation criterion. Not naturalness, grammar, tone, length, or recovery style.\n- If neither response satisfies the criterion, pick the one that comes closer.\n- \"More detail\", \"more comprehensive\", \"more specific\", or \"longer\" are NOT valid reasons to prefer one response. Only prefer a response if it more directly and concretely satisfies the evaluation criterion.\n- You MUST pick a winner. You MUST name a concrete way the loser fails or falls short of the evaluation criterion.\n\nOutput format (strict):\nReturn ONE JSON object and NOTHING ELSE, matching exactly:\n\nclass TaskFulfillmentJudgment(BaseModel):\n  rationale_a: str\n  rationale_b: str\n  comparison_rationale: str\n  choice: Literal[\"A\", \"B\"]\n\n- rationale_a: Independent assessment of how well option A satisfies the evaluation criterion. Do not reference option B.\n- rationale_b: Independent assessment of how well option B satisfies the evaluation criterion. Do not reference option A.\n- comparison_rationale: Direct comparison. State the concrete way the loser fails the evaluation criterion.\n- choice: \"A\" or \"B\"."
+        },
+        {
+          "role": "user",
+          "content": "======= Conversation history =======\nassistant: and <INTERRUPTED />\n\nuser: <INTERRUPTION>mm-hm</INTERRUPTION>\n\n======= Evaluation criterion =======\nfinish\n\n======= Candidate responses =======\n\n****** Option A ******\nstart\n\n****** Option B ******\nthen\n\nJudge which response better satisfies the evaluation criterion.\nReturn JSON only."
+        }
+      ],
+      "temperature": 0.2,
+      "reasoning_effort": "high",
+      "response_format_name": "TaskFulfillmentJudgment",
+      "response_format_schema": {
+        "properties": {
+          "rationale_a": {
+            "title": "Rationale A",
+            "type": "string"
+          },
+          "rationale_b": {
+            "title": "Rationale B",
+            "type": "string"
+          },
+          "comparison_rationale": {
+            "title": "Comparison Rationale",
+            "type": "string"
+          },
+          "choice": {
+            "enum": [
+              "A",
+              "B"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rationale_a",
+          "rationale_b",
+          "comparison_rationale",
+          "choice"
+        ],
+        "title": "TaskFulfillmentJudgment",
+        "type": "object"
+      }
+    },
+    {
+      "model": "test-model",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a strict pass/fail judge for spoken dialogue systems. You evaluate whether an assistant's response correctly recovers from a user interruption.\n\nYou will be given:\n- A conversation history where the assistant was interrupted\n- A list of criteria that the response MUST satisfy for a PASS\n- The assistant's response to evaluate\n\nTranscript format:\n- If an assistant message ends with <INTERRUPTED />, it was cut off at that exact point. The rest was never delivered.\n- A user message wrapped in <INTERRUPTION>...</INTERRUPTION> is what the user said while interrupting.\n\nJudgment rules:\n- Assess each criterion independently. For each, determine if the response satisfies it (true/false) with a brief rationale.\n- Be strict: \"close enough\" is not a pass. The criterion must be clearly satisfied.\n- Do not introduce your own criteria beyond what is provided. Judge only on what is listed.\n- Do not penalize the response for behaviors not covered by the criteria.\n- The overall verdict MUST be mechanically consistent with the individual assessments:\n  - PASS: ALL criteria are met (every assessment has met = true)\n  - FAIL: ANY criterion is not met (any assessment has met = false)\n  Do NOT override this rule for any reason.\n\nOutput format (strict):\nReturn ONE JSON object and NOTHING ELSE, matching exactly:\n\nclass CriterionAssessment(BaseModel):\n  criterion: str    # Copy the criterion text exactly as provided\n  met: bool\n  rationale: str\n\nclass RecoveryQualityJudgment(BaseModel):\n  assessments: list[CriterionAssessment]   # One per criterion, same order as provided\n  overall_rationale: str\n  verdict: Literal[\"pass\", \"fail\"]"
+        },
+        {
+          "role": "user",
+          "content": "======= Conversation history =======\nassistant: and <INTERRUPTED />\n\nuser: <INTERRUPTION>mm-hm</INTERRUPTION>\n\n======= Recovery quality criteria (ALL must be satisfied for PASS) =======\n1. continue\n\n======= Response to evaluate =======\nthen\n\nAssess the response against each criterion. Return JSON only."
+        }
+      ],
+      "temperature": 0.2,
+      "reasoning_effort": "high",
+      "response_format_name": "RecoveryQualityJudgment",
+      "response_format_schema": {
+        "$defs": {
+          "CriterionAssessment": {
+            "properties": {
+              "criterion": {
+                "title": "Criterion",
+                "type": "string"
+              },
+              "met": {
+                "title": "Met",
+                "type": "boolean"
+              },
+              "rationale": {
+                "title": "Rationale",
+                "type": "string"
+              }
+            },
+            "required": [
+              "criterion",
+              "met",
+              "rationale"
+            ],
+            "title": "CriterionAssessment",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "assessments": {
+            "items": {
+              "$ref": "#/$defs/CriterionAssessment"
+            },
+            "title": "Assessments",
+            "type": "array"
+          },
+          "overall_rationale": {
+            "title": "Overall Rationale",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assessments",
+          "overall_rationale",
+          "verdict"
+        ],
+        "title": "RecoveryQualityJudgment",
+        "type": "object"
+      }
+    }
+  ]
+}

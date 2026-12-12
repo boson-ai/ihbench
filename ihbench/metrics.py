@@ -5,11 +5,14 @@ contain an ``epoch`` field, per-epoch aggregates are computed and used to derive
 mean +/- 95% CI across epochs.
 """
 
+# Paper Section 4: score definitions. For Section 5 / Appendix B conversation-clustered uncertainty, use ihbench.analysis.
 from __future__ import annotations
 
 import math
 from collections import defaultdict
 from typing import Any
+
+from .compat import canonical_result
 
 
 def _ci95(values: list[float]) -> tuple[float, float, float]:
@@ -34,15 +37,16 @@ def _ci95(values: list[float]) -> tuple[float, float, float]:
 
 def aggregate(results: list[dict]) -> dict:
     """Compute aggregated metrics over a list of result dicts."""
+    results = [canonical_result(r) for r in results]
     if not results:
-        return {"n": 0, "tf_win_rate": None, "rq_pass_rate": None, "rq_avg_score": None}
+        return {"n": 0, "ta_win_rate": None, "rq_pass_rate": None, "rq_avg_score": None}
     n = len(results)
-    tf_vals = [r["tf_win_score"] for r in results if r.get("tf_win_score") is not None]
+    ta_vals = [r["ta_win_score"] for r in results if r.get("ta_win_score") is not None]
     rq_passes = [int(r["rq_pass"]) for r in results if r.get("rq_pass") is not None]
     rq_scores = [r["rq_score"] for r in results if r.get("rq_score") is not None]
     return {
         "n": n,
-        "tf_win_rate": round(sum(tf_vals) / len(tf_vals), 4) if tf_vals else None,
+        "ta_win_rate": round(sum(ta_vals) / len(ta_vals), 4) if ta_vals else None,
         "rq_pass_rate": round(sum(rq_passes) / len(rq_passes), 4) if rq_passes else None,
         "rq_avg_score": round(sum(rq_scores) / len(rq_scores), 4) if rq_scores else None,
     }
@@ -62,7 +66,7 @@ def aggregate_with_ci(results: list[dict]) -> dict:
     if n_epochs <= 1:
         agg = aggregate(results)
         # No CI with single epoch
-        for key in ("tf_win_rate", "rq_pass_rate", "rq_avg_score"):
+        for key in ("ta_win_rate", "rq_pass_rate", "rq_avg_score"):
             if agg[key] is not None:
                 agg[f"{key}_ci_lower"] = agg[key]
                 agg[f"{key}_ci_upper"] = agg[key]
@@ -73,7 +77,7 @@ def aggregate_with_ci(results: list[dict]) -> dict:
     epoch_aggs = {e: aggregate(rs) for e, rs in sorted(by_epoch.items())}
 
     out: dict[str, Any] = {"n": sum(len(rs) for rs in by_epoch.values()), "n_epochs": n_epochs}
-    for key in ("tf_win_rate", "rq_pass_rate", "rq_avg_score"):
+    for key in ("ta_win_rate", "rq_pass_rate", "rq_avg_score"):
         epoch_vals = [epoch_aggs[e][key] for e in sorted(by_epoch) if epoch_aggs[e][key] is not None]
         if epoch_vals:
             mean, lo, hi = _ci95(epoch_vals)
@@ -166,21 +170,21 @@ def format_report(results: list[dict], with_ci: bool = False) -> str:
     lines.append(f"  n={overall['n']}")
     if overall.get("n_epochs", 1) > 1:
         lines.append(f"  epochs={overall['n_epochs']}")
-    for key in ("tf_win_rate", "rq_pass_rate", "rq_avg_score"):
+    for key in ("ta_win_rate", "rq_pass_rate", "rq_avg_score"):
         lines.append(f"  {key}: {_fmt_val(overall, key)}")
 
     lines.append("\n=== Per Type ===")
     for t, m in metrics["per_type"].items():
-        tf = _fmt_val(m, "tf_win_rate")
+        ta = _fmt_val(m, "ta_win_rate")
         rq = _fmt_val(m, "rq_pass_rate")
         ra = _fmt_val(m, "rq_avg_score")
-        lines.append(f"  {t:<15} n={m['n']:>4}  TF={tf}  RQ={rq}  RQavg={ra}")
+        lines.append(f"  {t:<15} n={m['n']:>4}  TA={ta}  RQ={rq}  RQavg={ra}")
 
     lines.append("\n=== Per Depth ===")
     for d, m in metrics["per_depth"].items():
-        tf = _fmt_val(m, "tf_win_rate")
+        ta = _fmt_val(m, "ta_win_rate")
         rq = _fmt_val(m, "rq_pass_rate")
         ra = _fmt_val(m, "rq_avg_score")
-        lines.append(f"  depth {d:<8} n={m['n']:>4}  TF={tf}  RQ={rq}  RQavg={ra}")
+        lines.append(f"  depth {d:<8} n={m['n']:>4}  TA={ta}  RQ={rq}  RQavg={ra}")
 
     return "\n".join(lines)
