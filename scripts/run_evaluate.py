@@ -22,6 +22,7 @@ Or with a YAML config:
         --output results/gpt-realtime-1.5.jsonl
 """
 
+# Paper Sections 4 and 5.1: judging saved responses against the baseline and interruption rubric.
 from __future__ import annotations
 
 import argparse

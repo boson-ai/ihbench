@@ -5,6 +5,7 @@ contain an ``epoch`` field, per-epoch aggregates are computed and used to derive
 mean +/- 95% CI across epochs.
 """
 
+# Paper Section 4: score definitions. For Section 5 / Appendix B conversation-clustered uncertainty, use ihbench.analysis.
 from __future__ import annotations
 
 import math

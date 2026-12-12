@@ -15,6 +15,8 @@ Usage:
 Backends: openai, openai-realtime, gemini, vllm
 """
 
+# Paper Sections 4 and 5.1: model responses under the supplied-history evaluation protocol.
+
 import argparse
 import json
 import sys

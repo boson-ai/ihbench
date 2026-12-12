@@ -6,6 +6,7 @@ Prompts and judge logic copied from eval-runner:
 Uses AsyncOpenAI with structured output (Pydantic) and tenacity retry.
 """
 
+# Paper Section 4 and Appendix J: TA/RQ scoring, fixed-history representation, and exact judge prompts.
 from __future__ import annotations
 
 import asyncio

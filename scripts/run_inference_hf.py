@@ -25,6 +25,8 @@ Usage:
         --epochs 3
 """
 
+# Paper Sections 4 and 5.1: local-model inference under the same supplied-history protocol.
+
 import argparse
 import json
 import os

@@ -167,3 +167,11 @@ migration, not a new judging protocol. The wire schema's historical class name
 is retained solely to preserve the request payload. No new model calls are needed.
 
 Offline compatibility tests: `pip install -e ".[test]"` followed by `python -m pytest tests`.
+
+## Paper statistical analyses
+
+The camera-ready analysis pipeline is included in `ihbench/analysis/` and
+`scripts/analyze_results.py`. See [the reproduction guide](docs/analysis.md)
+for input schemas, a complete paper-to-code mapping, and commands for clustered
+confidence intervals, modality equivalence, depth, judge/human agreement, and
+rubric-audit sensitivity. Install with `pip install -e ".[analysis,test]"`.

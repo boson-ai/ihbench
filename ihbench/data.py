@@ -10,6 +10,7 @@ Two sources are supported:
 Both expand into per-interruption evaluation samples.
 """
 
+# Paper Sections 3.5 and 4: released-data loading and per-interruption inputs.
 from __future__ import annotations
 
 import json
