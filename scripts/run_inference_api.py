@@ -112,9 +112,9 @@ def main():
     parser.add_argument("--base-url", default=None, help="Base URL for OpenAI/vLLM")
     parser.add_argument("--served-model-name", default=None, help="Served model name for vLLM")
     parser.add_argument("--thinking-budget", type=int, default=None, help="Thinking budget for Gemini")
-    parser.add_argument("--temperature", type=float, default=1.0)
-    parser.add_argument("--max-new-tokens", type=int, default=4096)
-    parser.add_argument("--max-workers", type=int, default=8, help="Parallel workers for API calls")
+    parser.add_argument("--temperature", type=float, default=None)
+    parser.add_argument("--max-new-tokens", type=int, default=None)
+    parser.add_argument("--max-workers", type=int, default=None, help="Parallel workers for API calls (default: 8)")
     parser.add_argument("--epochs", type=int, default=1, help="Number of inference epochs (for CI)")
     parser.add_argument("--config", default=None, help="YAML model config file")
     parser.add_argument("--audio-dir", default=None, help="Directory with extracted WAV files (data/audio/)")
@@ -141,6 +141,14 @@ def main():
                      "thinking_budget", "include_thoughts", "reasoning_effort", "temperature", "max_new_tokens", "max_workers"):
             if getattr(args, key, None) is None and key in cfg:
                 setattr(args, key, cfg[key])
+
+    # Built-in defaults apply only after CLI and YAML had their say.
+    if args.temperature is None:
+        args.temperature = 1.0
+    if args.max_new_tokens is None:
+        args.max_new_tokens = 4096
+    if args.max_workers is None:
+        args.max_workers = 8
 
     if not args.backend or not args.model:
         parser.error("--backend and --model are required (via CLI or YAML config)")

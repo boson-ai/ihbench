@@ -209,7 +209,7 @@ def main():
     parser.add_argument("--judge-api-key", default=None, help="Judge API key")
     parser.add_argument("--judge-temperature", type=float, default=None)
     parser.add_argument("--judge-reasoning-effort", default=None, help="Reasoning effort for judge (e.g., high, xhigh)")
-    parser.add_argument("--max-concurrent", type=int, default=40, help="Max concurrent judge calls")
+    parser.add_argument("--max-concurrent", type=int, default=None, help="Max concurrent judge calls (default: 40)")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of samples (for testing)")
     args = parser.parse_args()
 
@@ -230,7 +230,11 @@ def main():
             judge_temperature = cfg["temperature"]
         if args.judge_reasoning_effort is None and "reasoning_effort" in cfg:
             reasoning_effort = cfg["reasoning_effort"]
-        max_concurrent = args.max_concurrent or cfg.get("max_concurrent", max_concurrent)
+        if args.max_concurrent is None and "max_concurrent" in cfg:
+            max_concurrent = cfg["max_concurrent"]
+
+    if max_concurrent is None:
+        max_concurrent = 40
 
     # Expand env vars in api_key (handles ${VAR} and $VAR patterns)
     if judge_api_key:
